@@ -1,16 +1,18 @@
 """
 Main entry point for the PropIntel backend application.
 
-Initialises the FastAPI application and defines the root health-check endpoint.
+Initialises the FastAPI application using centralized settings and registers the API routes.
 """
 
 from fastapi import FastAPI
+
 from app.api.router import api_router
+from app.core.config import settings
 
 app = FastAPI(
-    title="PropIntel API",
+    title=settings.APP_NAME,
     description="Backend API for the PropIntel real estate platform.",
-    version="1.0.0",
+    version=settings.APP_VERSION,
 )
 
 # Register all API routes under the versioned API prefix.

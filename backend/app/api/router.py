@@ -5,6 +5,7 @@ Combines individual route modules into one application router.
 """
 
 from fastapi import APIRouter
+
 from app.api.routes import health
 
 api_router = APIRouter()

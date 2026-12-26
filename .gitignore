@@ -254,3 +254,18 @@ outputs/*
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Backend environment and secrets
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Backend test and coverage reports
+backend/.coverage
+backend/htmlcov/
+
+# Python type checking
+backend/.mypy_cache/
+
+# Backend generated files
+backend/**/__pycache__/

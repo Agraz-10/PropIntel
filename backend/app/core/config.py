@@ -25,5 +25,5 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Create a shared settings instance for the application.
-    settings = Settings()
+# Create a shared settings instance for the application.
+settings = Settings()

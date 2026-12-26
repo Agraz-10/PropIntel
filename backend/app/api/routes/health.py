@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+
 @router.get("/", tags=["Health"])
 def health_check():
     """
@@ -16,7 +17,4 @@ def health_check():
     Returns:
         dict: A status message confirming that the API is operational.
     """
-    return {
-        "status": "success",
-        "message": "PropIntel API is running."
-    }
+    return {"status": "success", "message": "PropIntel API is running."}

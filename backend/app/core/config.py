@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     Environment variables take priority over the default values.
     """
+
     APP_NAME: str = "PropIntel API"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = True
@@ -24,5 +25,5 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    #Create a shared settings instance for the application.
+    # Create a shared settings instance for the application.
     settings = Settings()

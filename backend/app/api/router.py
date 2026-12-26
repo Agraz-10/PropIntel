@@ -9,7 +9,7 @@ from app.api.routes import health
 
 api_router = APIRouter()
 
-#Register health-check endpoints.
+# Register health-check endpoints.
 api_router.include_router(
     health.router,
     prefix="/health",

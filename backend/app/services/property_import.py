@@ -1,4 +1,3 @@
-
 """
 Property dataset import service for PropIntel.
 
@@ -10,24 +9,39 @@ import csv
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import insert
+from sqlalchemy import func, insert, select
 
 from app.db.session import engine
 from app.models.property import Property
 
-
-# Project root is the parent directory of backend.
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-# Location of the cleaned property dataset.
-DATASET_PATH = (
-    PROJECT_ROOT
-    / "data"
-    / "processed"
-    / "property_listings_processed.csv"
-)
+DATASET_PATH = PROJECT_ROOT / "data" / "processed" / "property_listings_processed.csv"
 
 BATCH_SIZE = 1000
+
+EXPECTED_COLUMNS = {
+    "source",
+    "url",
+    "title",
+    "type",
+    "address",
+    "price_text",
+    "area_text",
+    "floors",
+    "road_ft",
+    "rooms",
+    "bathrooms",
+    "listed",
+    "district",
+    "locality",
+    "city",
+    "price_npr",
+    "area_aana",
+    "price_per_aana",
+    "lat",
+    "lon",
+}
 
 
 def convert_optional_float(value: str) -> float | None:
@@ -51,9 +65,7 @@ def import_properties() -> int:
     """
 
     if not DATASET_PATH.exists():
-        raise FileNotFoundError(
-            f"Property dataset not found: {DATASET_PATH}"
-        )
+        raise FileNotFoundError(f"Property dataset not found: {DATASET_PATH}")
 
     imported_count = 0
     batch = []
@@ -66,25 +78,28 @@ def import_properties() -> int:
 
         reader = csv.DictReader(csv_file)
 
-        required_columns = {
-            "source",
-            "url",
-            "title",
-            "type",
-            "price_text",
-            "area_text",
-            "listed",
-            "price_npr",
-            "area_aana",
-            "price_per_aana",
-        }
+        actual_columns = set(reader.fieldnames or [])
 
-        if not required_columns.issubset(reader.fieldnames or []):
+        if actual_columns != EXPECTED_COLUMNS:
+            missing = EXPECTED_COLUMNS - actual_columns
+            unexpected = actual_columns - EXPECTED_COLUMNS
+
             raise ValueError(
-                "Dataset is missing required columns."
+                f"Dataset column mismatch. "
+                f"Missing: {missing}. Unexpected: {unexpected}."
             )
 
         with engine.begin() as connection:
+
+            existing_count = connection.execute(
+                select(func.count()).select_from(Property)
+            ).scalar_one()
+
+            if existing_count > 0:
+                raise ValueError(
+                    "Properties table is not empty. "
+                    "Import cancelled to prevent duplicate records."
+                )
 
             for row_number, row in enumerate(reader, start=2):
 
@@ -111,6 +126,10 @@ def import_properties() -> int:
                         "lat": convert_optional_float(row["lat"]),
                         "lon": convert_optional_float(row["lon"]),
                     }
+
+                    for field in ("source", "url", "title", "type"):
+                        if not property_data[field]:
+                            raise ValueError(f"Required field '{field}' is empty.")
 
                 except (ValueError, TypeError) as error:
                     raise ValueError(

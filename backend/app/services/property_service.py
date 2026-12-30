@@ -16,6 +16,7 @@ def get_all_properties(
     limit: int = 20,
     property_type: str | None = None,
     district: str | None = None,
+    locality: str | None = None,
 ) -> list[Property]:
     """
     Retrieve property listings with pagination and optional filtering.
@@ -38,6 +39,9 @@ def get_all_properties(
 
     if district:
         statement = statement.where(Property.district.ilike(district))
+
+    if locality:
+        statement = statement.where(Property.locality.ilike(locality))
 
     statement = statement.order_by(Property.id).offset(skip).limit(limit)
 

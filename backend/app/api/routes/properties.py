@@ -24,6 +24,7 @@ def list_properties(
     limit: int = Query(default=20, ge=1, le=100),
     property_type: str | None = Query(default=None),
     district: str | None = Query(default=None),
+    locality: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """
@@ -46,4 +47,5 @@ def list_properties(
         limit=limit,
         property_type=property_type,
         district=district,
+        locality=locality,
     )

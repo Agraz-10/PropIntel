@@ -1,0 +1,26 @@
+"""
+Database dependencies for FastAPI routes.
+
+Provides database sessions and ensures they are
+closed after each request.
+"""
+
+from collections.abc import Generator
+
+from sqlalchemy.orm import Session
+
+from app.db.session import SessionLocal
+
+
+def get_db() -> Generator[Session, None, None]:
+    """
+    Provide a database session to FastAPI endpoints.
+
+    The session is automatically closed after the request.
+    """
+
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

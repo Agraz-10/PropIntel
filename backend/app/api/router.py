@@ -6,7 +6,7 @@ Combines individual route modules into one application router.
 
 from fastapi import APIRouter
 
-from app.api.routes import database, health
+from app.api.routes import database, health, properties
 
 api_router = APIRouter()
 
@@ -16,8 +16,14 @@ api_router.include_router(
     prefix="/health",
 )
 
-#Register database health-check endpoints.
+# Register database health-check endpoints.
 api_router.include_router(
     database.router,
     prefix="/database",
+)
+
+# Register property-related endpoints.
+api_router.include_router(
+    properties.router,
+    prefix="/properties",
 )

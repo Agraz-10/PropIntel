@@ -5,7 +5,8 @@ Defines the structure of property listings imported
 from the prepared Nepal property dataset.
 """
 
-from sqlalchemy import BigInteger, Float, Integer, String, Text
+from datetime import date
+from sqlalchemy import BigInteger, Date, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -79,8 +80,8 @@ class Property(Base):
         nullable=True,
     )
 
-    listed: Mapped[str | None] = mapped_column(
-        String(100),
+    listed: Mapped[date | None] = mapped_column(
+        Date,
         nullable=True,
     )
 

@@ -15,3 +15,9 @@ api_router.include_router(
     health.router,
     prefix="/health",
 )
+
+#Register database health-check endpoints.
+api_router.include_router(
+    database.router,
+    prefix="/database",
+)

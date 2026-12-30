@@ -11,7 +11,7 @@ from app.db.dependencies import get_db
 router = APIRouter()
 
 
-@router.get("/database")
+@router.get("/", tags=["Database"])
 def check_database(db: Session = Depends(get_db)):
     """
     Check whether the application can communicate with PostgreSQL.

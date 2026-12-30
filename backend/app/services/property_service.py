@@ -14,24 +14,31 @@ def get_all_properties(
     db: Session,
     skip: int = 0,
     limit: int = 20,
+    property_type: str | None = None,
+    district: str | None = None,
 ) -> list[Property]:
     """
-    Retrieve property listings with pagination.
+    Retrieve property listings with pagination and optional filtering.
 
     Args:
         db: Database session.
         skip: Number of records to skip.
         limit: Maximum number of records to return.
+        property_type: Optional property type filter.
+        district: Optional district filter.
 
     Returns:
         A list of property records.
     """
 
-    statement = (
-        select(Property)
-        .order_by(Property.id)
-        .offset(skip)
-        .limit(limit)
-    )
+    statement = select(Property)
+
+    if property_type:
+        statement = statement.where(Property.type.ilike(property_type))
+
+    if district:
+        statement = statement.where(Property.district.ilike(district))
+
+    statement = statement.order_by(Property.id).offset(skip).limit(limit)
 
     return list(db.scalars(statement).all())

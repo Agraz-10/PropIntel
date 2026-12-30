@@ -92,7 +92,7 @@ class Property(Base):
     )
 
     locality: Mapped[str | None] = mapped_column(
-        String(150),
+        String(500),
         nullable=True,
         index=True,
     )

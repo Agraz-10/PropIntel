@@ -16,3 +16,16 @@ class SavedPropertyResponse(BaseModel):
     user_id: int
     property_id: int
     created_at: datetime
+
+
+class SavedPropertyActionResponse(BaseModel):
+    """Schema for returning a saved property creation response."""
+
+    message: str
+    saved_property: SavedPropertyResponse
+
+
+class SavedPropertyMessageResponse(BaseModel):
+    """Schema for returning a saved property status message."""
+
+    message: str

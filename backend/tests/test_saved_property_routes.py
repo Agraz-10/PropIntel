@@ -17,6 +17,28 @@ from app.main import app
 client = TestClient(app)
 
 
+class FakePgError(Exception):
+    """Minimal exception exposing psycopg sqlstate and diag attributes."""
+
+    def __init__(self, sqlstate: str | None, constraint_name: str | None):
+        super().__init__(constraint_name or sqlstate or "integrity error")
+        self.sqlstate = sqlstate
+        self.diag = SimpleNamespace(constraint_name=constraint_name)
+
+
+def make_integrity_error(
+    sqlstate: str | None,
+    constraint_name: str | None,
+) -> IntegrityError:
+    """Build an IntegrityError mimicking a psycopg PostgreSQL error."""
+
+    return IntegrityError(
+        "INSERT",
+        {},
+        FakePgError(sqlstate=sqlstate, constraint_name=constraint_name),
+    )
+
+
 @pytest.fixture
 def mock_db():
     """Provide an isolated mock database session for each test."""
@@ -228,10 +250,10 @@ def test_save_property_rejects_duplicate_saved_property(
     mock_save.assert_not_called()
 
 
-def test_save_property_handles_integrity_error(
+def test_save_property_handles_duplicate_constraint_integrity_error(
     authenticated_client, monkeypatch
 ):
-    """Verify that a concurrent duplicate IntegrityError returns HTTP 409."""
+    """Verify that uq_user_saved_property IntegrityError returns HTTP 409."""
 
     test_client, current_user, db = authenticated_client
 
@@ -244,7 +266,10 @@ def test_save_property_handles_integrity_error(
         saved_properties.saved_property_service,
         "save_property",
         MagicMock(
-            side_effect=IntegrityError("INSERT", {}, Exception("duplicate"))
+            side_effect=make_integrity_error(
+                sqlstate="23505",
+                constraint_name="uq_user_saved_property",
+            )
         ),
     )
 
@@ -252,6 +277,46 @@ def test_save_property_handles_integrity_error(
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Property is already saved"
+    db.rollback.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "constraint_name"),
+    [
+        ("23503", "saved_properties_property_id_fkey"),
+        ("23503", "saved_properties_user_id_fkey"),
+        ("23505", "saved_properties_pkey"),
+        ("23505", None),
+    ],
+)
+def test_save_property_does_not_treat_unrelated_integrity_error_as_duplicate(
+    authenticated_client, monkeypatch, sqlstate, constraint_name
+):
+    """Verify that unrelated IntegrityErrors roll back and are not HTTP 409."""
+
+    _, current_user, db = authenticated_client
+    error_client = TestClient(app, raise_server_exceptions=False)
+
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_property",
+        MagicMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "save_property",
+        MagicMock(
+            side_effect=make_integrity_error(
+                sqlstate=sqlstate,
+                constraint_name=constraint_name,
+            )
+        ),
+    )
+
+    response = error_client.post("/api/v1/saved-properties/2077/")
+
+    assert response.status_code == 500
+    assert "Property is already saved" not in response.text
     db.rollback.assert_called_once()
 
 

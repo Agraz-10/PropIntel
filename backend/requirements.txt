@@ -7,3 +7,4 @@ python-dotenv
 pytest
 httpx2
 alembic==1.20.1
+pwdlib[argon2]==0.4.2

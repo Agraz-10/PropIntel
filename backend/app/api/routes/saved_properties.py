@@ -6,33 +6,44 @@ from the authenticated user's saved property collection.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.dependencies import get_current_user, get_db
-from app.models.saved_property import SavedProperty
-from app.models.property import Property
 from app.models.user import User
+from app.schemas.saved_property import (
+    SavedPropertyActionResponse,
+    SavedPropertyMessageResponse,
+    SavedPropertyResponse,
+)
+from app.services import saved_property_service
 
 router = APIRouter()
 
 
-@router.get("/")
+@router.get(
+    "/",
+    response_model=list[SavedPropertyResponse],
+    tags=["Saved Properties"],
+)
 def get_saved_properties(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Get all saved properties for the authenticated user."""
 
-    saved_properties = (
-        db.query(SavedProperty)
-        .filter(SavedProperty.user_id == current_user.id)
-        .all()
+    return saved_property_service.get_saved_properties(
+        db=db,
+        user_id=current_user.id,
     )
 
-    return saved_properties
 
-
-@router.post("/{property_id}", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{property_id}/",
+    response_model=SavedPropertyActionResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Saved Properties"],
+)
 def save_property(
     property_id: int,
     db: Session = Depends(get_db),
@@ -40,41 +51,37 @@ def save_property(
 ):
     """Save a property for the authenticated user."""
 
-    property_item = (
-        db.query(Property)
-        .filter(Property.id == property_id)
-        .first()
+    existing_saved_property = saved_property_service.get_saved_property(
+        db=db,
+        user_id=current_user.id,
+        property_id=property_id,
     )
 
-    if not property_item:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Property not found",
-        )
-
-    existing_saved_property = (
-        db.query(SavedProperty)
-        .filter(
-            SavedProperty.user_id == current_user.id,
-            SavedProperty.property_id == property_id,
-        )
-        .first()
-    )
-
-    if existing_saved_property:
+    if existing_saved_property is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Property is already saved",
         )
 
-    saved_property = SavedProperty(
-        user_id=current_user.id,
-        property_id=property_id,
-    )
+    try:
+        saved_property = saved_property_service.save_property(
+            db=db,
+            user_id=current_user.id,
+            property_id=property_id,
+        )
+    except IntegrityError:
+        db.rollback()
 
-    db.add(saved_property)
-    db.commit()
-    db.refresh(saved_property)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Property is already saved",
+        ) from None
+
+    if saved_property is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Property not found",
+        )
 
     return {
         "message": "Property saved successfully",
@@ -82,7 +89,11 @@ def save_property(
     }
 
 
-@router.delete("/{property_id}")
+@router.delete(
+    "/{property_id}/",
+    response_model=SavedPropertyMessageResponse,
+    tags=["Saved Properties"],
+)
 def remove_saved_property(
     property_id: int,
     db: Session = Depends(get_db),
@@ -90,23 +101,17 @@ def remove_saved_property(
 ):
     """Remove a saved property for the authenticated user."""
 
-    saved_property = (
-        db.query(SavedProperty)
-        .filter(
-            SavedProperty.user_id == current_user.id,
-            SavedProperty.property_id == property_id,
-        )
-        .first()
+    removed = saved_property_service.remove_saved_property(
+        db=db,
+        user_id=current_user.id,
+        property_id=property_id,
     )
 
-    if not saved_property:
+    if not removed:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Saved property not found",
         )
-
-    db.delete(saved_property)
-    db.commit()
 
     return {
         "message": "Property removed from saved properties successfully"

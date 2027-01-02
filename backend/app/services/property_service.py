@@ -1,4 +1,3 @@
-
 """
 Property service for PropIntel.
 

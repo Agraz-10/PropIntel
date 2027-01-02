@@ -1,0 +1,164 @@
+"""
+Tests for the saved-property service.
+"""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from app.services.saved_property_service import (
+    get_saved_properties,
+    remove_saved_property,
+    save_property,
+)
+
+
+def test_save_property_creates_saved_record():
+    """Verify that an existing property can be saved."""
+
+    db = MagicMock()
+
+    property_record = SimpleNamespace(id=1)
+    saved_record = SimpleNamespace(
+        id=1,
+        user_id=10,
+        property_id=1,
+    )
+
+    db.get.return_value = property_record
+    db.scalar.return_value = None
+    db.refresh.side_effect = lambda record: None
+
+    def add_saved_record(record):
+        record.id = saved_record.id
+
+    db.add.side_effect = add_saved_record
+
+    result = save_property(
+        db=db,
+        user_id=10,
+        property_id=1,
+    )
+
+    assert result.user_id == 10
+    assert result.property_id == 1
+    db.add.assert_called_once()
+    db.commit.assert_called_once()
+
+
+def test_save_property_returns_existing_record():
+    """Verify that duplicate saved properties are not created."""
+
+    db = MagicMock()
+
+    existing_record = SimpleNamespace(
+        id=1,
+        user_id=10,
+        property_id=1,
+    )
+
+    db.get.return_value = SimpleNamespace(id=1)
+    db.scalar.return_value = existing_record
+
+    result = save_property(
+        db=db,
+        user_id=10,
+        property_id=1,
+    )
+
+    assert result == existing_record
+    db.add.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_save_property_returns_none_for_nonexistent_property():
+    """Verify that a nonexistent property cannot be saved."""
+
+    db = MagicMock()
+    db.get.return_value = None
+
+    result = save_property(
+        db=db,
+        user_id=10,
+        property_id=999,
+    )
+
+    assert result is None
+    db.add.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_get_saved_properties_returns_user_records():
+    """Verify that saved properties are retrieved for a user."""
+
+    db = MagicMock()
+
+    expected_records = [
+        SimpleNamespace(id=1, user_id=10, property_id=101),
+        SimpleNamespace(id=2, user_id=10, property_id=102),
+    ]
+
+    db.scalars.return_value.all.return_value = expected_records
+
+    result = get_saved_properties(
+        db=db,
+        user_id=10,
+    )
+
+    assert result == expected_records
+    assert len(result) == 2
+    db.scalars.assert_called_once()
+
+
+def test_get_saved_properties_returns_empty_list():
+    """Verify that an empty list is returned when no properties are saved."""
+
+    db = MagicMock()
+    db.scalars.return_value.all.return_value = []
+
+    result = get_saved_properties(
+        db=db,
+        user_id=10,
+    )
+
+    assert result == []
+
+
+def test_remove_saved_property_deletes_record():
+    """Verify that a saved property can be removed."""
+
+    db = MagicMock()
+
+    saved_record = SimpleNamespace(
+        id=1,
+        user_id=10,
+        property_id=101,
+    )
+
+    db.scalar.return_value = saved_record
+
+    result = remove_saved_property(
+        db=db,
+        user_id=10,
+        property_id=101,
+    )
+
+    assert result is True
+    db.delete.assert_called_once_with(saved_record)
+    db.commit.assert_called_once()
+
+
+def test_remove_saved_property_returns_false_if_not_found():
+    """Verify that removing a nonexistent saved property returns False."""
+
+    db = MagicMock()
+    db.scalar.return_value = None
+
+    result = remove_saved_property(
+        db=db,
+        user_id=10,
+        property_id=999,
+    )
+
+    assert result is False
+    db.delete.assert_not_called()
+    db.commit.assert_not_called()

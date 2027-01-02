@@ -9,6 +9,29 @@ from sqlalchemy.orm import Session
 from app.models.property import Property
 from app.models.saved_property import SavedProperty
 
+DUPLICATE_SAVED_PROPERTY_CONSTRAINT = "uq_user_saved_property"
+POSTGRES_UNIQUE_VIOLATION = "23505"
+
+
+def is_duplicate_saved_property_error(exc: IntegrityError) -> bool:
+    """Return True if exc violates the duplicate saved-property constraint."""
+
+    orig = exc.orig
+    if orig is None:
+        return False
+
+    sqlstate = getattr(orig, "sqlstate", None)
+    constraint_name = getattr(
+        getattr(orig, "diag", None),
+        "constraint_name",
+        None,
+    )
+
+    return (
+        sqlstate == POSTGRES_UNIQUE_VIOLATION
+        and constraint_name == DUPLICATE_SAVED_PROPERTY_CONSTRAINT
+    )
+
 
 def get_saved_property(
     db: Session,

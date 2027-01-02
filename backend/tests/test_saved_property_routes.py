@@ -1,164 +1,307 @@
 """
-Tests for the saved-property API routes.
+API tests for the saved-property routes using FastAPI TestClient.
 """
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app.api.routes import saved_properties
+from app.db.dependencies import get_current_user, get_db
+from app.main import app
+
+client = TestClient(app)
 
 
-def test_get_saved_properties_returns_saved_properties():
+@pytest.fixture
+def mock_db():
+    """Provide an isolated mock database session for each test."""
+    return MagicMock()
+
+
+@pytest.fixture
+def authenticated_client(mock_db):
+    """Provide a TestClient with mocked db and authenticated user overrides."""
+
+    current_user = SimpleNamespace(id=1)
+
+    previous_get_db = app.dependency_overrides.get(get_db)
+    previous_get_current_user = app.dependency_overrides.get(get_current_user)
+
+    def override_get_db():
+        yield mock_db
+
+    def override_get_current_user():
+        return current_user
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
+
+    try:
+        yield client, current_user, mock_db
+    finally:
+        if previous_get_db is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_get_db
+
+        if previous_get_current_user is None:
+            app.dependency_overrides.pop(get_current_user, None)
+        else:
+            app.dependency_overrides[get_current_user] = (
+                previous_get_current_user
+            )
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("GET", "/api/v1/saved-properties/"),
+        ("POST", "/api/v1/saved-properties/2077/"),
+        ("DELETE", "/api/v1/saved-properties/2077/"),
+    ],
+)
+def test_saved_properties_reject_unauthenticated_access(method, url):
+    """Verify that unauthenticated requests return HTTP 401."""
+
+    previous_get_current_user = app.dependency_overrides.pop(
+        get_current_user, None
+    )
+
+    try:
+        response = client.request(method, url)
+    finally:
+        if previous_get_current_user is not None:
+            app.dependency_overrides[get_current_user] = (
+                previous_get_current_user
+            )
+
+    assert response.status_code == 401
+
+
+def test_get_saved_properties_returns_saved_properties(
+    authenticated_client, monkeypatch
+):
     """Verify that saved properties are returned for the authenticated user."""
 
-    current_user = SimpleNamespace(id=1)
+    test_client, current_user, db = authenticated_client
+    created_at = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
 
     saved_property = SimpleNamespace(
         id=1,
-        user_id=1,
+        user_id=current_user.id,
         property_id=2077,
+        created_at=created_at,
     )
 
-    db = MagicMock()
-    db.query.return_value.filter.return_value.all.return_value = [
-        saved_property
+    mock_service = MagicMock(return_value=[saved_property])
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_properties",
+        mock_service,
+    )
+
+    response = test_client.get("/api/v1/saved-properties/")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": 1,
+            "user_id": 1,
+            "property_id": 2077,
+            "created_at": created_at.isoformat().replace("+00:00", "Z"),
+        }
     ]
-
-    result = saved_properties.get_saved_properties(
-        db=db,
-        current_user=current_user,
-    )
-
-    assert result == [saved_property]
+    mock_service.assert_called_once_with(db=db, user_id=current_user.id)
 
 
-def test_save_property_creates_saved_property():
+def test_save_property_creates_saved_property(
+    authenticated_client, monkeypatch
+):
     """Verify that a property can be saved successfully."""
 
-    current_user = SimpleNamespace(id=1)
-    property_item = SimpleNamespace(id=2077)
-
-    db = MagicMock()
-
-    db.query.return_value.filter.return_value.first.side_effect = [
-        property_item,
-        None,
-    ]
-
-    result = saved_properties.save_property(
-        property_id=2077,
-        db=db,
-        current_user=current_user,
-    )
-
-    assert result["message"] == "Property saved successfully"
-    assert result["saved_property"].user_id == 1
-    assert result["saved_property"].property_id == 2077
-
-    db.add.assert_called_once()
-    db.commit.assert_called_once()
-    db.refresh.assert_called_once()
-
-
-def test_save_property_rejects_nonexistent_property():
-    """Verify that a nonexistent property returns HTTP 404."""
-
-    current_user = SimpleNamespace(id=1)
-
-    db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = None
-
-    with pytest.raises(HTTPException) as exc_info:
-        saved_properties.save_property(
-            property_id=9999,
-            db=db,
-            current_user=current_user,
-        )
-
-    assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == "Property not found"
-    db.add.assert_not_called()
-
-
-def test_save_property_rejects_duplicate_saved_property():
-    """Verify that an already saved property returns HTTP 409."""
-
-    current_user = SimpleNamespace(id=1)
-    property_item = SimpleNamespace(id=2077)
-
-    existing_saved_property = SimpleNamespace(
-        user_id=1,
-        property_id=2077,
-    )
-
-    db = MagicMock()
-
-    db.query.return_value.filter.return_value.first.side_effect = [
-        property_item,
-        existing_saved_property,
-    ]
-
-    with pytest.raises(HTTPException) as exc_info:
-        saved_properties.save_property(
-            property_id=2077,
-            db=db,
-            current_user=current_user,
-        )
-
-    assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == "Property is already saved"
-    db.add.assert_not_called()
-
-
-def test_remove_saved_property_deletes_saved_property():
-    """Verify that a saved property can be removed successfully."""
-
-    current_user = SimpleNamespace(id=1)
+    test_client, current_user, db = authenticated_client
+    created_at = datetime(2027, 1, 2, 8, 0, tzinfo=timezone.utc)
 
     saved_property = SimpleNamespace(
         id=1,
-        user_id=1,
+        user_id=current_user.id,
         property_id=2077,
+        created_at=created_at,
     )
 
-    db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = (
-        saved_property
+    mock_get = MagicMock(return_value=None)
+    mock_save = MagicMock(return_value=saved_property)
+
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_property",
+        mock_get,
+    )
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "save_property",
+        mock_save,
     )
 
-    result = saved_properties.remove_saved_property(
-        property_id=2077,
+    response = test_client.post("/api/v1/saved-properties/2077/")
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "message": "Property saved successfully",
+        "saved_property": {
+            "id": 1,
+            "user_id": 1,
+            "property_id": 2077,
+            "created_at": created_at.isoformat().replace("+00:00", "Z"),
+        },
+    }
+    mock_get.assert_called_once_with(
         db=db,
-        current_user=current_user,
+        user_id=current_user.id,
+        property_id=2077,
+    )
+    mock_save.assert_called_once_with(
+        db=db,
+        user_id=current_user.id,
+        property_id=2077,
     )
 
-    assert result["message"] == (
-        "Property removed from saved properties successfully"
+
+def test_save_property_rejects_nonexistent_property(
+    authenticated_client, monkeypatch
+):
+    """Verify that saving a nonexistent property returns HTTP 404."""
+
+    test_client, current_user, db = authenticated_client
+
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_property",
+        MagicMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "save_property",
+        MagicMock(return_value=None),
     )
 
-    db.delete.assert_called_once_with(saved_property)
-    db.commit.assert_called_once()
+    response = test_client.post("/api/v1/saved-properties/9999/")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Property not found"
 
 
-def test_remove_saved_property_rejects_nonexistent_record():
-    """Verify that a missing saved property returns HTTP 404."""
+def test_save_property_rejects_duplicate_saved_property(
+    authenticated_client, monkeypatch
+):
+    """Verify that saving an already saved property returns HTTP 409."""
 
-    current_user = SimpleNamespace(id=1)
+    test_client, current_user, db = authenticated_client
 
-    db = MagicMock()
-    db.query.return_value.filter.return_value.first.return_value = None
+    existing_saved_property = SimpleNamespace(
+        id=1,
+        user_id=current_user.id,
+        property_id=2077,
+    )
 
-    with pytest.raises(HTTPException) as exc_info:
-        saved_properties.remove_saved_property(
-            property_id=2077,
-            db=db,
-            current_user=current_user,
-        )
+    mock_save = MagicMock()
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_property",
+        MagicMock(return_value=existing_saved_property),
+    )
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "save_property",
+        mock_save,
+    )
 
-    assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == "Saved property not found"
+    response = test_client.post("/api/v1/saved-properties/2077/")
 
-    db.delete.assert_not_called()
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Property is already saved"
+    mock_save.assert_not_called()
+
+
+def test_save_property_handles_integrity_error(
+    authenticated_client, monkeypatch
+):
+    """Verify that a concurrent duplicate IntegrityError returns HTTP 409."""
+
+    test_client, current_user, db = authenticated_client
+
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "get_saved_property",
+        MagicMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "save_property",
+        MagicMock(
+            side_effect=IntegrityError("INSERT", {}, Exception("duplicate"))
+        ),
+    )
+
+    response = test_client.post("/api/v1/saved-properties/2077/")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Property is already saved"
+    db.rollback.assert_called_once()
+
+
+def test_remove_saved_property_deletes_saved_property(
+    authenticated_client, monkeypatch
+):
+    """Verify that a saved property can be removed successfully."""
+
+    test_client, current_user, db = authenticated_client
+
+    mock_remove = MagicMock(return_value=True)
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "remove_saved_property",
+        mock_remove,
+    )
+
+    response = test_client.delete("/api/v1/saved-properties/2077/")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": "Property removed from saved properties successfully"
+    }
+    mock_remove.assert_called_once_with(
+        db=db,
+        user_id=current_user.id,
+        property_id=2077,
+    )
+
+
+def test_remove_saved_property_rejects_nonexistent_record(
+    authenticated_client, monkeypatch
+):
+    """Verify that deleting a missing saved property returns HTTP 404."""
+
+    test_client, current_user, db = authenticated_client
+
+    mock_remove = MagicMock(return_value=False)
+    monkeypatch.setattr(
+        saved_properties.saved_property_service,
+        "remove_saved_property",
+        mock_remove,
+    )
+
+    response = test_client.delete("/api/v1/saved-properties/9999/")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Saved property not found"
+    mock_remove.assert_called_once_with(
+        db=db,
+        user_id=current_user.id,
+        property_id=9999,
+    )

@@ -10,6 +10,7 @@ def test_default_application_settings():
     settings = Settings(
         _env_file=None,
         DATABASE_URL="postgresql+psycopg://test:test@localhost:5432/test_db",  # Provide a test database URL for testing
+        SECRET_KEY="test-secret-key-for-unit-tests",  # Provide a test secret key for unit tests
     )
 
     assert settings.APP_NAME == "PropIntel API"

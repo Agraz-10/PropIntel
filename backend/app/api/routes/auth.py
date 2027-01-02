@@ -5,6 +5,7 @@ Provides user registration and login functionality.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,7 +72,7 @@ def register_user(
     tags=["Authentication"],
 )
 def login_user(
-    user_data: UserLogin,
+    user_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
     """
@@ -87,7 +88,7 @@ def login_user(
 
     user = authenticate_user(
         db=db,
-        email=str(user_data.email),
+        email=user_data.username,
         password=user_data.password,
     )
 
@@ -98,9 +99,7 @@ def login_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(
-        data={"sub": str(user.id)}
-    )
+    access_token = create_access_token(data={"sub": str(user.id)})
 
     return {
         "access_token": access_token,

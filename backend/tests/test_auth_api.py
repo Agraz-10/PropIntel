@@ -162,8 +162,8 @@ def test_login_user_returns_access_token(monkeypatch):
 
     response = client.post(
         "/api/v1/auth/login/",
-        json={
-            "email": "test@example.com",
+        data={
+            "username": "test@example.com",
             "password": "SecurePassword123!",
         },
     )
@@ -184,8 +184,8 @@ def test_login_user_rejects_incorrect_password(monkeypatch):
 
     response = client.post(
         "/api/v1/auth/login/",
-        json={
-            "email": "test@example.com",
+        data={
+            "username": "test@example.com",
             "password": "WrongPassword123!",
         },
     )
@@ -205,8 +205,8 @@ def test_login_user_rejects_nonexistent_email(monkeypatch):
 
     response = client.post(
         "/api/v1/auth/login/",
-        json={
-            "email": "unknown@example.com",
+        data={
+            "username": "unknown@example.com",
             "password": "SecurePassword123!",
         },
     )
@@ -215,18 +215,36 @@ def test_login_user_rejects_nonexistent_email(monkeypatch):
     assert response.json()["detail"] == "Invalid email or password."
 
 
-def test_login_user_rejects_invalid_email():
-    """Verify that an invalid email returns HTTP 422."""
+def test_login_user_rejects_invalid_email(monkeypatch):
+    """Verify that an invalid email returns HTTP 401 via OAuth2 form login."""
+
+    called = {}
+
+    def fake_authenticate_user(db, email, password):
+        called["email"] = email
+        called["password"] = password
+        return None
+
+    monkeypatch.setattr(
+        auth,
+        "authenticate_user",
+        fake_authenticate_user,
+    )
 
     response = client.post(
         "/api/v1/auth/login/",
-        json={
-            "email": "invalid-email",
+        data={
+            "username": "invalid-email",
             "password": "SecurePassword123!",
         },
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."
+    assert called == {
+        "email": "invalid-email",
+        "password": "SecurePassword123!",
+    }
 
 
 def test_login_user_rejects_inactive_account(monkeypatch):
@@ -240,8 +258,8 @@ def test_login_user_rejects_inactive_account(monkeypatch):
 
     response = client.post(
         "/api/v1/auth/login/",
-        json={
-            "email": "inactive@example.com",
+        data={
+            "username": "inactive@example.com",
             "password": "SecurePassword123!",
         },
     )

@@ -5,8 +5,14 @@ Tests for the saved-property service.
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+from sqlalchemy.exc import IntegrityError
+
 from app.services.saved_property_service import (
+    DUPLICATE_SAVED_PROPERTY_CONSTRAINT,
     get_saved_properties,
+    get_saved_property,
+    is_duplicate_saved_property_error,
     remove_saved_property,
     save_property,
 )
@@ -162,3 +168,64 @@ def test_remove_saved_property_returns_false_if_not_found():
     assert result is False
     db.delete.assert_not_called()
     db.commit.assert_not_called()
+
+
+def test_get_saved_property_returns_matching_record():
+    """Verify that a saved property can be fetched by user and property ID."""
+
+    db = MagicMock()
+    expected_record = SimpleNamespace(id=1, user_id=10, property_id=101)
+    db.scalar.return_value = expected_record
+
+    result = get_saved_property(db=db, user_id=10, property_id=101)
+
+    assert result == expected_record
+    db.scalar.assert_called_once()
+
+
+def test_save_property_rolls_back_on_integrity_error():
+    """Verify that IntegrityError triggers a rollback and is re-raised."""
+
+    db = MagicMock()
+    db.get.return_value = SimpleNamespace(id=1)
+    db.scalar.return_value = None
+    db.commit.side_effect = IntegrityError("INSERT", {}, Exception("dup"))
+
+    with pytest.raises(IntegrityError):
+        save_property(db=db, user_id=10, property_id=1)
+
+    db.rollback.assert_called_once()
+    db.refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "constraint_name", "expected"),
+    [
+        ("23505", DUPLICATE_SAVED_PROPERTY_CONSTRAINT, True),
+        ("23503", "saved_properties_property_id_fkey", False),
+        ("23503", "saved_properties_user_id_fkey", False),
+        ("23505", "saved_properties_pkey", False),
+        ("23505", None, False),
+        (None, DUPLICATE_SAVED_PROPERTY_CONSTRAINT, False),
+    ],
+)
+def test_is_duplicate_saved_property_error(
+    sqlstate, constraint_name, expected
+):
+    """Verify exact constraint matching for duplicate saved-property errors."""
+
+    orig = SimpleNamespace(
+        sqlstate=sqlstate,
+        diag=SimpleNamespace(constraint_name=constraint_name),
+    )
+    exc = IntegrityError("INSERT", {}, orig)
+
+    assert is_duplicate_saved_property_error(exc) is expected
+
+
+def test_is_duplicate_saved_property_error_handles_missing_orig():
+    """Verify False is returned when IntegrityError has no original error."""
+
+    exc = IntegrityError("INSERT", {}, None)
+
+    assert is_duplicate_saved_property_error(exc) is False

@@ -50,4 +50,4 @@ def test_compare_properties_uses_selected_property_ids():
     compiled = statement.compile()
 
     assert "properties.id IN" in str(compiled)
-    assert set(compiled.params.values()) == {2077, 2078, 2079}
+    assert [2077, 2078, 2079] in compiled.params.values()

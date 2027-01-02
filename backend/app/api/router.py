@@ -7,6 +7,7 @@ Combines individual route modules into one application router.
 from fastapi import APIRouter
 
 from app.api.routes import (
+    auth,
     comparison,
     database,
     geographic,
@@ -57,4 +58,9 @@ api_router.include_router(
 api_router.include_router(
     geographic.router,
     prefix="/geographic",
+)
+
+api_router.include_router(
+    auth.router,
+    prefix="/auth",
 )

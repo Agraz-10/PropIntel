@@ -22,7 +22,7 @@ def test_price_baseline_uses_median_calculation():
     compiled = statement.compile(dialect=postgresql.dialect())
 
     assert "percentile_cont" in str(compiled)
-    assert "0.5" in str(compiled)
+    assert 0.5 in compiled.params.values()
 
 
 def test_price_baseline_excludes_invalid_prices():

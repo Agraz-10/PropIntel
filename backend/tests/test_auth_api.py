@@ -1,5 +1,5 @@
 """
-API tests for PropIntel user registration.
+API tests for PropIntel user registration and login.
 """
 
 from datetime import datetime, timezone
@@ -23,6 +23,8 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 
+
+# User registration tests
 
 def test_register_user_returns_created_user(monkeypatch):
     """Verify that a new user can register successfully."""
@@ -133,3 +135,116 @@ def test_register_user_rejects_short_full_name():
     )
 
     assert response.status_code == 422
+
+
+# User login tests
+
+def test_login_user_returns_access_token(monkeypatch):
+    """Verify that valid credentials return a JWT access token."""
+
+    expected_user = SimpleNamespace(
+        id=1,
+        email="test@example.com",
+        is_active=True,
+    )
+
+    monkeypatch.setattr(
+        auth,
+        "authenticate_user",
+        lambda db, email, password: expected_user,
+    )
+
+    monkeypatch.setattr(
+        auth,
+        "create_access_token",
+        lambda data: "test-access-token",
+    )
+
+    response = client.post(
+        "/api/v1/auth/login/",
+        json={
+            "email": "test@example.com",
+            "password": "SecurePassword123!",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["access_token"] == "test-access-token"
+    assert response.json()["token_type"] == "bearer"
+
+
+def test_login_user_rejects_incorrect_password(monkeypatch):
+    """Verify that incorrect credentials return HTTP 401."""
+
+    monkeypatch.setattr(
+        auth,
+        "authenticate_user",
+        lambda db, email, password: None,
+    )
+
+    response = client.post(
+        "/api/v1/auth/login/",
+        json={
+            "email": "test@example.com",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."
+
+
+def test_login_user_rejects_nonexistent_email(monkeypatch):
+    """Verify that an unknown email returns HTTP 401."""
+
+    monkeypatch.setattr(
+        auth,
+        "authenticate_user",
+        lambda db, email, password: None,
+    )
+
+    response = client.post(
+        "/api/v1/auth/login/",
+        json={
+            "email": "unknown@example.com",
+            "password": "SecurePassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."
+
+
+def test_login_user_rejects_invalid_email():
+    """Verify that an invalid email returns HTTP 422."""
+
+    response = client.post(
+        "/api/v1/auth/login/",
+        json={
+            "email": "invalid-email",
+            "password": "SecurePassword123!",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_login_user_rejects_inactive_account(monkeypatch):
+    """Verify that an inactive account cannot log in."""
+
+    monkeypatch.setattr(
+        auth,
+        "authenticate_user",
+        lambda db, email, password: None,
+    )
+
+    response = client.post(
+        "/api/v1/auth/login/",
+        json={
+            "email": "inactive@example.com",
+            "password": "SecurePassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."

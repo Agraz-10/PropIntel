@@ -1,3 +1,4 @@
+
 """
 Central API router for the PropIntel backend.
 
@@ -15,6 +16,7 @@ from app.api.routes import (
     price_analysis,
     properties,
     recommendations,
+    saved_properties,
 )
 
 api_router = APIRouter()
@@ -55,12 +57,20 @@ api_router.include_router(
     prefix="/properties/compare",
 )
 
+# Register geographic endpoints.
 api_router.include_router(
     geographic.router,
     prefix="/geographic",
 )
 
+# Register authentication endpoints.
 api_router.include_router(
     auth.router,
     prefix="/auth",
+)
+
+# Register saved-property endpoints.
+api_router.include_router(
+    saved_properties.router,
+    prefix="/saved-properties",
 )

@@ -25,16 +25,21 @@ def list_properties(
     property_type: str | None = Query(default=None),
     district: str | None = Query(default=None),
     locality: str | None = Query(default=None),
+    min_price: int | None = Query(default=None, ge=0),
+    max_price: int | None = Query(default=None, ge=0),
     db: Session = Depends(get_db),
 ):
     """
-    Retrieve property listings with pagination.
+    Retrieve property listings with pagination and optional filtering.
 
     Args:
         skip: Number of records to skip.
         limit: Maximum number of records to return.
         property_type: Optional filter for property type.
         district: Optional filter for district.
+        locality: Optional filter for locality.
+        min_price: Optional minimum asking price in NPR.
+        max_price: Optional maximum asking price in NPR.
         db: Database session.
 
     Returns:
@@ -48,4 +53,6 @@ def list_properties(
         property_type=property_type,
         district=district,
         locality=locality,
+        min_price=min_price,
+        max_price=max_price,
     )

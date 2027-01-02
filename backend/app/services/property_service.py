@@ -17,6 +17,8 @@ def get_all_properties(
     property_type: str | None = None,
     district: str | None = None,
     locality: str | None = None,
+    min_price: int | None = None,
+    max_price: int | None = None,
 ) -> list[Property]:
     """
     Retrieve property listings with pagination and optional filtering.
@@ -27,6 +29,9 @@ def get_all_properties(
         limit: Maximum number of records to return.
         property_type: Optional property type filter.
         district: Optional district filter.
+        locality: Optional locality filter.
+        min_price: Optional minimum asking price in NPR.
+        max_price: Optional maximum asking price in NPR.
 
     Returns:
         A list of property records.
@@ -42,6 +47,12 @@ def get_all_properties(
 
     if locality:
         statement = statement.where(Property.locality.ilike(locality))
+
+    if min_price is not None:
+        statement = statement.where(Property.price_npr >= min_price)
+
+    if max_price is not None:
+        statement = statement.where(Property.price_npr <= max_price)
 
     statement = statement.order_by(Property.id).offset(skip).limit(limit)
 

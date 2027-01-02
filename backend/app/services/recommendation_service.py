@@ -4,11 +4,10 @@ Recommendation service for PropIntel.
 Finds similar property listings using content-based filtering.
 """
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.property import Property
-
 
 def get_property_recommendations(
     db: Session,
@@ -34,8 +33,14 @@ def get_property_recommendations(
 
     statement = (
         select(Property)
-        .where(Property.id != property_id)
-        .where(Property.type == selected_property.type)
+        .where(
+            Property.id != property_id,
+            Property.type == selected_property.type,
+            or_(
+                Property.district == selected_property.district,
+                Property.locality == selected_property.locality,
+            ),
+        )
     )
 
     properties = db.scalars(statement).all()

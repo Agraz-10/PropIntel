@@ -6,7 +6,7 @@ Combines individual route modules into one application router.
 
 from fastapi import APIRouter
 
-from app.api.routes import database, health, price_analysis, properties
+from app.api.routes import database, health, price_analysis, properties, recommendations
 
 api_router = APIRouter()
 
@@ -32,4 +32,10 @@ api_router.include_router(
 api_router.include_router(
     price_analysis.router,
     prefix="/price-analysis",
+)
+
+# Register property recommendation endpoints.
+api_router.include_router(
+    recommendations.router,
+    prefix="/recommendations",
 )

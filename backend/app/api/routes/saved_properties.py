@@ -69,13 +69,16 @@ def save_property(
             user_id=current_user.id,
             property_id=property_id,
         )
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
 
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Property is already saved",
-        ) from None
+        if saved_property_service.is_duplicate_saved_property_error(exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Property is already saved",
+            ) from None
+
+        raise
 
     if saved_property is None:
         raise HTTPException(

@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.services.saved_property_service import (
+    DUPLICATE_SAVED_PROPERTY_CONSTRAINT,
     get_saved_properties,
     get_saved_property,
+    is_duplicate_saved_property_error,
     remove_saved_property,
     save_property,
 )
@@ -194,3 +196,36 @@ def test_save_property_rolls_back_on_integrity_error():
 
     db.rollback.assert_called_once()
     db.refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "constraint_name", "expected"),
+    [
+        ("23505", DUPLICATE_SAVED_PROPERTY_CONSTRAINT, True),
+        ("23503", "saved_properties_property_id_fkey", False),
+        ("23503", "saved_properties_user_id_fkey", False),
+        ("23505", "saved_properties_pkey", False),
+        ("23505", None, False),
+        (None, DUPLICATE_SAVED_PROPERTY_CONSTRAINT, False),
+    ],
+)
+def test_is_duplicate_saved_property_error(
+    sqlstate, constraint_name, expected
+):
+    """Verify exact constraint matching for duplicate saved-property errors."""
+
+    orig = SimpleNamespace(
+        sqlstate=sqlstate,
+        diag=SimpleNamespace(constraint_name=constraint_name),
+    )
+    exc = IntegrityError("INSERT", {}, orig)
+
+    assert is_duplicate_saved_property_error(exc) is expected
+
+
+def test_is_duplicate_saved_property_error_handles_missing_orig():
+    """Verify False is returned when IntegrityError has no original error."""
+
+    exc = IntegrityError("INSERT", {}, None)
+
+    assert is_duplicate_saved_property_error(exc) is False

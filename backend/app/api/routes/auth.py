@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token
 from app.db.dependencies import get_db
-from app.schemas.user import UserCreate, UserLogin, UserResponse
+from app.schemas.user import UserCreate, UserResponse
 from app.services.user_service import (
     authenticate_user,
     create_user,

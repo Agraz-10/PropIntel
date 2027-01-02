@@ -3,10 +3,26 @@ Service for managing user-saved properties.
 """
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.property import Property
 from app.models.saved_property import SavedProperty
+
+
+def get_saved_property(
+    db: Session,
+    user_id: int,
+    property_id: int,
+) -> SavedProperty | None:
+    """Retrieve a specific saved property record for a user."""
+
+    statement = select(SavedProperty).where(
+        SavedProperty.user_id == user_id,
+        SavedProperty.property_id == property_id,
+    )
+
+    return db.scalar(statement)
 
 
 def save_property(
@@ -18,6 +34,7 @@ def save_property(
     Save a property for a user.
 
     Returns None if the property does not exist.
+    Returns the existing record if already saved.
     """
 
     property_record = db.get(Property, property_id)
@@ -25,12 +42,11 @@ def save_property(
     if property_record is None:
         return None
 
-    statement = select(SavedProperty).where(
-        SavedProperty.user_id == user_id,
-        SavedProperty.property_id == property_id,
+    existing_saved_property = get_saved_property(
+        db=db,
+        user_id=user_id,
+        property_id=property_id,
     )
-
-    existing_saved_property = db.scalar(statement)
 
     if existing_saved_property:
         return existing_saved_property
@@ -41,7 +57,13 @@ def save_property(
     )
 
     db.add(saved_property)
-    db.commit()
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
+
     db.refresh(saved_property)
 
     return saved_property
@@ -73,12 +95,11 @@ def remove_saved_property(
     Returns True if removed, otherwise False.
     """
 
-    statement = select(SavedProperty).where(
-        SavedProperty.user_id == user_id,
-        SavedProperty.property_id == property_id,
+    saved_property = get_saved_property(
+        db=db,
+        user_id=user_id,
+        property_id=property_id,
     )
-
-    saved_property = db.scalar(statement)
 
     if saved_property is None:
         return False
